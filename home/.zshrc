@@ -211,3 +211,20 @@ aws() {
     command aws "$@"
   fi
 }
+
+# Run omp inside a persistent tmux session named "omp" so /fork pane|tab have
+# a multiplexer to spawn into. `new -A` creates the session or attaches to it,
+# so subsequent `omp` invocations reattach to the same tmux. Inside tmux
+# already: run omp directly. On detach (prefix+d), you return to this shell.
+omp() {
+  if [[ -z "$TMUX" ]]; then
+    local cmd="command omp"
+    local arg
+    for arg in "$@"; do
+      cmd+=" ${(q)arg}"
+    done
+    tmux new-session -A -s omp "$cmd"
+  else
+    command omp "$@"
+  fi
+}
