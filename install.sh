@@ -313,6 +313,52 @@ _dotfiles_phase2() {
     fi
   fi
 
+  # ─── macOS: OMP Desktop (apoc/omp-desktop) ─────────────────────────────────
+  # Native Tauri GUI for omp: one tab per `omp --mode rpc-ui` process, project
+  # sidebar, subagent swimlane, browser panel, git browser. Not in any brew
+  # cask (yet), so pin a GitHub release, download the aarch64 DMG, copy to
+  # /Applications, clear quarantine (ad-hoc signed, so first launch would
+  # otherwise hit the "could not verify" dialog). Idempotent: skips if the
+  # installed version already matches OMPD_VERSION.
+  if is_macos; then
+    OMPD_VERSION="0.16.1"
+    OMPD_APP="/Applications/OMP Desktop.app"
+    OMPD_INSTALLED=""
+    if [[ -d $OMPD_APP ]]; then
+      OMPD_INSTALLED=$(/usr/libexec/PlistBuddy \
+        -c 'Print CFBundleShortVersionString' \
+        "$OMPD_APP/Contents/Info.plist" 2>/dev/null || true)
+    fi
+    if [[ $OMPD_INSTALLED != "$OMPD_VERSION" ]]; then
+      ARCH=$(uname -m)   # arm64 on Apple Silicon, x86_64 on Intel
+      case "$ARCH" in
+        arm64)  OMPD_ASSET="aarch64" ;;
+        x86_64) OMPD_ASSET="x64"     ;;
+        *)      OMPD_ASSET="" ;;
+      esac
+      if [[ -n $OMPD_ASSET ]]; then
+        log "installing OMP Desktop $OMPD_VERSION (was: ${OMPD_INSTALLED:-none})"
+        OMPD_DMG=/tmp/omp-desktop-$OMPD_VERSION.dmg
+        OMPD_URL="https://github.com/apoc/omp-desktop/releases/download/v${OMPD_VERSION}/OMP.Desktop_${OMPD_VERSION}_${OMPD_ASSET}.dmg"
+        curl -fsSL -o "$OMPD_DMG" "$OMPD_URL"
+        OMPD_MOUNT=$(hdiutil attach -nobrowse "$OMPD_DMG" | grep -oE '/Volumes/.*' | head -1)
+        if [[ -n $OMPD_MOUNT ]]; then
+          rm -rf "$OMPD_APP"
+          cp -R "$OMPD_MOUNT/OMP Desktop.app" /Applications/
+          hdiutil detach -quiet "$OMPD_MOUNT"
+          # Ad-hoc signed only; strip quarantine so Gatekeeper doesn't block
+          # first launch. App's own minisign key still verifies updates.
+          xattr -dr com.apple.quarantine "$OMPD_APP" 2>/dev/null || true
+        else
+          log "OMP Desktop: mount failed, skipping"
+        fi
+        rm -f "$OMPD_DMG"
+      else
+        log "OMP Desktop: unknown macOS arch $ARCH, skipping"
+      fi
+    fi
+  fi
+
   # ─── tmux plugin manager (tpm) + declared @plugin lines ────────────────────
   # Both platforms. On Linux this MUST run after the apt block above (tmux is
   # installed there). On macOS tmux comes from brew so it's already on PATH.
