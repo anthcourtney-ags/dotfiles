@@ -1,0 +1,121 @@
+#!/run/current-system/sw/bin/bash
+# Mirror cross-codespace state via the Mac: OMP agent (sessions/blobs) and
+# tmux-resurrect snapshots. Pull each codespace's state, push the union back.
+# Designed to be invoked by launchd every 30s. Idempotent; rsync ships only deltas.
+set -u
+
+LOCAL="$HOME/omp-sessions"
+REMOTE_PATH=".omp/agent"
+SSHCFG="$HOME/.ssh/codespaces"
+LOCK="/tmp/omp-sessions-sync.lock"
+
+mkdir -p "$LOCAL"
+
+# Portable single-instance lock (mkdir is atomic on POSIX). Sweep stale (>5min).
+if [ -d "$LOCK" ] && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
+  rm -rf "$LOCK"
+fi
+mkdir "$LOCK" 2>/dev/null || exit 0
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+
+# Which codespaces are up right now?
+mapfile -t running < <(gh codespace list --json name,state \
+  --jq '.[] | select(.state == "Available") | .name' 2>/dev/null || true)
+[ "${#running[@]}" -gt 0 ] || exit 0
+
+# Refresh the per-codespace OpenSSH config.
+gh codespace ssh --config 2>/dev/null > "$SSHCFG.tmp" && mv "$SSHCFG.tmp" "$SSHCFG"
+[ -f "$SSHCFG" ] || exit 0
+
+# Build a name -> Host map from the ssh config (gh's prefix has changed over time;
+# don't hardcode "cs.<name>").
+declare -A HOST_OF
+while read -r host; do
+  for cs in "${running[@]}"; do
+    case "$host" in *"$cs"*) HOST_OF[$cs]="$host"; break ;; esac
+  done
+done < <(awk '/^Host / {for (i=2;i<=NF;i++) print $i}' "$SSHCFG")
+
+EXCLUDES=(
+  --exclude='terminal-sessions/'         # per-terminal breadcrumbs; cs-scoped
+  --exclude='*.db' --exclude='*.db-*'    # all SQLite stores (history/agent/models); cs-scoped
+  --exclude='*.lock' --exclude='*.tmp'
+  --exclude='.git/'
+)
+RSYNC_OPTS=(-aq --update --partial)      # --update: never overwrite newer files
+SSH=(ssh -F "$SSHCFG" -o ConnectTimeout=10 -o ServerAliveInterval=15)
+
+# Pass 1: pull from every codespace so the Mac holds the union before any push.
+for cs in "${running[@]}"; do
+  host="${HOST_OF[$cs]:-}"
+  [ -n "$host" ] || continue
+  rsync "${RSYNC_OPTS[@]}" -e "${SSH[*]}" "${EXCLUDES[@]}" \
+    "$host:$REMOTE_PATH/" "$LOCAL/" 2>/dev/null || true
+done
+
+# Pass 2: push the union back to every codespace.
+for cs in "${running[@]}"; do
+  host="${HOST_OF[$cs]:-}"
+  [ -n "$host" ] || continue
+  rsync "${RSYNC_OPTS[@]}" -e "${SSH[*]}" "${EXCLUDES[@]}" \
+    "$LOCAL/" "$host:$REMOTE_PATH/" 2>/dev/null || true
+done
+
+# ── tmux-resurrect bridge ────────────────────────────────────────────────────
+# .tmux.conf points @resurrect-dir at /workspaces/.codespaces/.persistedshare/
+# tmux-resurrect when persistedshare exists. That dir is per-codespace — gh
+# codespace delete wipes it — so mirror it via the Mac so any codespace can
+# auto-restore the most recent session saved on ANY codespace.
+#
+# We do NOT sync the `last` symlink. tmux-resurrect updates it on every save,
+# but rsync --update compares symlink mtimes across the Mac↔codespace round-
+# trip and gets it wrong often enough that `last` ends up frozen pointing at
+# an old snapshot while newer snapshot files sit beside it (observed: stale
+# by hours). continuum-restore reads `last` at tmux server start, so a stale
+# pointer means a fresh codespace restores yesterday's session — exactly the
+# "across codespaces doesn't work" symptom.
+#
+# Instead: sync only the snapshot files (atomic, append-only — newest mtime
+# wins cleanly under --update), then rebuild `last` deterministically on both
+# sides as a symlink to the actually-newest tmux_resurrect_*.txt by mtime.
+#
+# --rsync-path wraps the remote rsync invocation in `mkdir -p …` so a fresh
+# codespace (no save has landed yet → dir doesn't exist) doesn't reject the
+# push with "No such file or directory". Idempotent on existing dirs.
+TMUX_LOCAL="$HOME/codespace-tmux-resurrect"
+TMUX_REMOTE="/workspaces/.codespaces/.persistedshare/tmux-resurrect"
+TMUX_MKPATH=(--rsync-path="mkdir -p '$TMUX_REMOTE' && rsync")
+TMUX_EXCLUDES=(--exclude='last')   # rebuilt deterministically, never synced
+mkdir -p "$TMUX_LOCAL"
+
+# Pass 3: pull resurrect snapshots from every codespace.
+for cs in "${running[@]}"; do
+  host="${HOST_OF[$cs]:-}"
+  [ -n "$host" ] || continue
+  rsync "${RSYNC_OPTS[@]}" -e "${SSH[*]}" "${TMUX_MKPATH[@]}" "${TMUX_EXCLUDES[@]}" \
+    "$host:$TMUX_REMOTE/" "$TMUX_LOCAL/" 2>/dev/null || true
+done
+
+# Local relink: point `last` at the newest snapshot file by mtime. Idempotent;
+# no-op if no snapshot has landed yet (fresh Mac, no codespace has saved).
+# `ls -t` on snapshot filenames is stable — the filename is a sortable ISO
+# timestamp, so mtime order == lexicographic order under normal operation,
+# but mtime is what tmux-continuum's own save flow uses, so match that.
+newest=$(cd "$TMUX_LOCAL" 2>/dev/null && ls -t tmux_resurrect_*.txt 2>/dev/null | head -n1)
+[ -n "$newest" ] && ln -sfn "$newest" "$TMUX_LOCAL/last"
+
+# Pass 4: push the union back to every codespace, then ssh in and rebuild
+# `last` on the remote so the next tmux server start (continuum-restore)
+# loads the actually-newest snapshot — saved on this codespace OR any other.
+REMOTE_RELINK='
+  cd '"'$TMUX_REMOTE'"' 2>/dev/null || exit 0
+  newest=$(ls -t tmux_resurrect_*.txt 2>/dev/null | head -n1)
+  [ -n "$newest" ] && ln -sfn "$newest" last
+'
+for cs in "${running[@]}"; do
+  host="${HOST_OF[$cs]:-}"
+  [ -n "$host" ] || continue
+  rsync "${RSYNC_OPTS[@]}" -e "${SSH[*]}" "${TMUX_MKPATH[@]}" "${TMUX_EXCLUDES[@]}" \
+    "$TMUX_LOCAL/" "$host:$TMUX_REMOTE/" 2>/dev/null || true
+  "${SSH[@]}" "$host" "$REMOTE_RELINK" 2>/dev/null || true
+done

@@ -1,0 +1,7 @@
+symbolPreset: unicode
+theme: 
+  dark: titanium
+  light: light
+setupVersion: 1
+modelRoles: 
+  default: anthropic/claude-opus-4-7

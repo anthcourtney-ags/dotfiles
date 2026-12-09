@@ -1,0 +1,12 @@
+{
+  // Minimal devcontainer for the dotfiles repo itself.
+  // Purpose: lets us spin up a codespace ON the dotfiles repo to smoke-test
+  // the auto-install path end-to-end. Default codespace image with only the
+  // sshd feature so `gh codespace ssh` works for inspection.
+  "name": "dotfiles smoke",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/sshd:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  }
+}

@@ -1,0 +1,30 @@
+# portable shell stack — installed on Linux / Codespaces by install.sh
+zsh
+tmux
+vim
+git
+curl
+ca-certificates
+build-essential
+# kitty's terminfo entry — required when SSHing in from a local kitty so tmux,
+# nvim, and anything ncurses understand TERM=xterm-kitty (cursor shapes,
+# undercurl, sane key sequences). Without this, tmux exits immediately and
+# powerline glyphs / status redraws come out as garbage.
+kitty-terminfo
+# zsh plugins (zsh-vi-mode is cloned via git instead — not in apt)
+zsh-autosuggestions
+zsh-syntax-highlighting
+# nice-to-haves used by the harness / day-to-day
+ripgrep
+fd-find
+jq
+unzip
+# node + npm — mason.nvim installs 10/13 LSP servers (typescript-language-server,
+# tailwindcss-language-server, yaml-language-server, …) via `npm install`. Without
+# these, mason silently fails every npm-based package on first run. Debian's
+# nodejs (Bookworm: 18.x, Trixie: 20.x) is fine for running LSPs — the version
+# only matters for what those LSPs install into. On the aigentsphere_fuse
+# devcontainer (typescript-node:24), Node 24 at /usr/local/bin/node wins via
+# PATH order; this is just the fallback when /usr/local/bin/node is missing.
+nodejs
+npm

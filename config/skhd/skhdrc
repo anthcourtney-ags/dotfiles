@@ -1,0 +1,2 @@
+# Ctrl+Enter -> open new kitty window
+ctrl - return : /usr/bin/open -na /Applications/kitty.app

@@ -1,0 +1,114 @@
+# Tokyo Night Storm palette
+format = """
+[](blue)\
+$os\
+$username\
+[](bg:purple fg:blue)\
+$directory\
+[](fg:purple bg:green)\
+$git_branch\
+$git_status\
+[](fg:green bg:cyan)\
+$nodejs\
+$rust\
+$golang\
+$python\
+[](fg:cyan bg:bg_highlight)\
+$docker_context\
+$cmd_duration\
+[](fg:bg_highlight)\
+$line_break$character"""
+
+palette = "tokyonight_storm"
+
+[palettes.tokyonight_storm]
+bg          = "#24283b"
+bg_dark     = "#1f2335"
+bg_highlight = "#292e42"
+fg          = "#c0caf5"
+fg_dark     = "#a9b1d6"
+comment     = "#565f89"
+black       = "#1d202f"
+red         = "#f7768e"
+green       = "#9ece6a"
+yellow      = "#e0af68"
+orange      = "#ff9e64"
+blue        = "#7aa2f7"
+cyan        = "#7dcfff"
+purple      = "#bb9af7"
+violet      = "#9d7cd8"
+teal        = "#73daca"
+
+[os]
+disabled = false
+style = "bg:blue fg:bg_dark"
+
+[os.symbols]
+Macos = " "
+Linux = " "
+Ubuntu = " "
+Arch = " "
+
+[username]
+show_always = true
+style_user = "bg:blue fg:bg_dark"
+style_root = "bg:red fg:bg_dark"
+format = '[ $user ]($style)'
+
+[directory]
+style = "bg:purple fg:bg_dark"
+format = "[ $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+read_only = " 󰌾"
+
+[directory.substitutions]
+"Documents" = "󰈙 "
+"Downloads" = " "
+"Music" = "󰝚 "
+"Pictures" = " "
+"Developer" = "󰲋 "
+
+[git_branch]
+symbol = ""
+style = "bg:green fg:bg_dark"
+format = '[ $symbol $branch ]($style)'
+
+[git_status]
+style = "bg:green fg:bg_dark"
+format = '[$all_status$ahead_behind ]($style)'
+
+[nodejs]
+symbol = ""
+style = "bg:cyan fg:bg_dark"
+format = '[ $symbol ($version) ]($style)'
+
+[rust]
+symbol = ""
+style = "bg:cyan fg:bg_dark"
+format = '[ $symbol ($version) ]($style)'
+
+[golang]
+symbol = ""
+style = "bg:cyan fg:bg_dark"
+format = '[ $symbol ($version) ]($style)'
+
+[python]
+symbol = ""
+style = "bg:cyan fg:bg_dark"
+format = '[ $symbol ($version) ]($style)'
+
+[docker_context]
+symbol = ""
+style = "bg:bg_highlight fg:fg"
+format = '[ $symbol $context ]($style)'
+
+[cmd_duration]
+min_time = 2_000
+style = "bg:bg_highlight fg:yellow"
+format = '[  $duration ]($style)'
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol   = "[❯](bold red)"
+vimcmd_symbol  = "[❮](bold yellow)"
