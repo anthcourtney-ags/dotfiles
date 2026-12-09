@@ -199,3 +199,15 @@ csync() {
   printf 'csync: %d total (+%d from %s, backup at %s.bak)\n' \
     "$after" "$((after - before))" "$name" "$HISTFILE"
 }
+
+# aws sso login opens the browser via Python's webbrowser module, which on
+# macOS defaults to the system default browser. `aws sso ...` always via
+# Chrome — BROWSER with %s is parsed by Python's webbrowser and `open -a
+# "Google Chrome" <url>` opens that URL in Chrome regardless of system default.
+aws() {
+  if [[ "$1" == "sso" ]]; then
+    BROWSER='open -a "Google Chrome" %s' command aws "$@"
+  else
+    command aws "$@"
+  fi
+}
